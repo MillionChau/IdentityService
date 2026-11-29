@@ -148,9 +148,7 @@ public class AuthController : ApiControllerBase
         return Ok(ResponseModel<bool>.Success(result, "Mật khẩu đã được thiết lập lại thành công."));
     }
 
-    // ==========================================
     // OAuth2 Endpoints (GitHub, Google) cho DevRadar
-    // ==========================================
 
     /// <summary>
     /// Lấy URL chuyển hướng người dùng đến trang đăng nhập của nhà cung cấp OAuth2 (vd: github, google)
