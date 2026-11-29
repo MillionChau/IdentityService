@@ -5,6 +5,7 @@ using Identity.Application.Common.Interfaces;
 using Identity.Application.DTOs;
 using Identity.Domain.Enums;
 using Identity.Infrastructure.Settings;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -15,15 +16,18 @@ public class OAuthService : IOAuthService
     private readonly OAuthSettings _oauthSettings;
     private readonly HttpClient _httpClient;
     private readonly ILogger<OAuthService> _logger;
+    private readonly IHostEnvironment? _hostEnvironment;
 
     public OAuthService(
         IOptions<OAuthSettings> oauthSettings,
         HttpClient httpClient,
-        ILogger<OAuthService> logger)
+        ILogger<OAuthService> logger,
+        IHostEnvironment? hostEnvironment = null)
     {
         _oauthSettings = oauthSettings.Value;
         _httpClient = httpClient;
         _logger = logger;
+        _hostEnvironment = hostEnvironment;
     }
 
     private OAuthProviderSettings GetProviderConfig(AuthProvider provider)
@@ -71,9 +75,13 @@ public class OAuthService : IOAuthService
         var config = GetProviderConfig(provider);
         var effectiveRedirectUri = !string.IsNullOrWhiteSpace(redirectUri) ? redirectUri : config.RedirectUri;
 
-        // Chế độ Mock dự phòng khi chưa cấu hình ClientId thực hoặc chạy trong môi trường test/dev offline
+        // Chế độ Mock dự phòng chỉ cho phép trong môi trường Development / UnitTest
         if (!config.Enabled || string.IsNullOrWhiteSpace(config.ClientId) || config.ClientId.StartsWith("mock_"))
         {
+            if (_hostEnvironment != null && !_hostEnvironment.IsDevelopment())
+            {
+                throw new BadRequestException($"Nhà cung cấp OAuth '{provider}' chưa được cấu hình hoặc đã bị tắt.");
+            }
             _logger.LogInformation("OAuth provider {Provider} is running in simulated mock mode for code {Code}", provider, code);
             var mockKey = $"mock_{provider.ToString().ToLower()}_{Guid.NewGuid():N}".Substring(0, 16);
             return new OAuthUserInfoDto

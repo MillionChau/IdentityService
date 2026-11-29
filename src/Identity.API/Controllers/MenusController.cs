@@ -1,3 +1,4 @@
+using Identity.Application.Common.Interfaces;
 using Identity.Application.Common.Models;
 using Identity.Application.DTOs;
 using Identity.Application.Features.Menus.Commands;
@@ -14,6 +15,16 @@ namespace Identity.API.Controllers;
 [Route("api/v1/[controller]")]
 public class MenusController : ApiControllerBase
 {
+    private readonly ICurrentUserService _currentUserService;
+
+    public MenusController(ICurrentUserService currentUserService)
+    {
+        _currentUserService = currentUserService;
+    }
+
+    private bool CanAccessUser(Guid targetUserId)
+        => _currentUserService.UserId == targetUserId || User.IsInRole("Admin");
+
     /// <summary>
     /// Lấy danh sách menu điều hướng cho người dùng (Tương thích endpoint menu-for-user)
     /// </summary>
@@ -22,6 +33,7 @@ public class MenusController : ApiControllerBase
     [ProducesResponseType(typeof(ResponseModel<IReadOnlyList<MenuDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMenusForUser(Guid userId, CancellationToken cancellationToken)
     {
+        if (!CanAccessUser(userId)) return Forbid();
         var menus = await Mediator.Send(new GetUserMenusQuery(userId), cancellationToken);
         return Ok(ResponseModel<IReadOnlyList<MenuDto>>.Success(menus));
     }
@@ -34,6 +46,7 @@ public class MenusController : ApiControllerBase
     [ProducesResponseType(typeof(ResponseModel<IReadOnlyList<PermissionDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPermissionsForUser(Guid userId, CancellationToken cancellationToken)
     {
+        if (!CanAccessUser(userId)) return Forbid();
         var permissions = await Mediator.Send(new GetUserPermissionsQuery(userId), cancellationToken);
         return Ok(ResponseModel<IReadOnlyList<PermissionDto>>.Success(permissions));
     }

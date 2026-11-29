@@ -21,10 +21,12 @@ namespace Identity.API.Controllers;
 public class AuthController : ApiControllerBase
 {
     private readonly ICurrentUserService _currentUserService;
+    private readonly IRedisCacheService _redisCacheService;
 
-    public AuthController(ICurrentUserService currentUserService)
+    public AuthController(ICurrentUserService currentUserService, IRedisCacheService redisCacheService)
     {
         _currentUserService = currentUserService;
+        _redisCacheService = redisCacheService;
     }
 
     /// <summary>
@@ -158,7 +160,9 @@ public class AuthController : ApiControllerBase
     [ProducesResponseType(typeof(ResponseModel<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetOAuthAuthorizeUrl([FromRoute] string provider, [FromQuery] string? state, CancellationToken cancellationToken)
     {
-        var url = await Mediator.Send(new GetOAuthAuthorizeUrlQuery { Provider = provider, State = state }, cancellationToken);
+        var effectiveState = string.IsNullOrWhiteSpace(state) ? Guid.NewGuid().ToString("N") : state.Trim();
+        await _redisCacheService.SetAsync($"oauth_state:{effectiveState}", provider, TimeSpan.FromMinutes(10), cancellationToken);
+        var url = await Mediator.Send(new GetOAuthAuthorizeUrlQuery { Provider = provider, State = effectiveState }, cancellationToken);
         return Ok(ResponseModel<string>.Success(url));
     }
 
@@ -170,6 +174,12 @@ public class AuthController : ApiControllerBase
     [ProducesResponseType(typeof(ResponseModel<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> OAuthCallback([FromRoute] string provider, [FromQuery] string code, [FromQuery] string? state, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(state) || !await _redisCacheService.ExistsAsync($"oauth_state:{state.Trim()}", cancellationToken))
+        {
+            return BadRequest(ResponseModel<object>.Failure("OAuth state không hợp lệ hoặc đã hết hạn."));
+        }
+        await _redisCacheService.RemoveAsync($"oauth_state:{state.Trim()}", cancellationToken);
+
         var response = await Mediator.Send(new OAuthLoginCommand
         {
             Provider = provider,

@@ -3,6 +3,7 @@ using Identity.Application.Common.Exceptions;
 using Identity.Application.Common.Interfaces;
 using Identity.Application.DTOs;
 using Identity.Domain.Contracts;
+using Identity.Domain.Enums;
 using MediatR;
 
 namespace Identity.Application.Features.Auth.Commands.RefreshToken;
@@ -67,6 +68,14 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, T
             throw new BadRequestException("Refresh token không tồn tại.");
         }
 
+        var principalUserId = principal.FindFirst("user_id")?.Value
+            ?? principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? principal.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(principalUserId, out var parsedUserId) || parsedUserId != storedToken.UserId)
+        {
+            throw new BadRequestException("Access token và Refresh token không khớp.");
+        }
+
         if (storedToken.ExpiryDate < DateTime.UtcNow)
         {
             throw new BadRequestException("Refresh token đã hết hạn.");
@@ -82,11 +91,16 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, T
             throw new BadRequestException("Refresh token đã qua sử dụng.");
         }
 
-        storedToken.IsUsed = true;
-        await _refreshTokenRepository.UpdateAsync(storedToken, cancellationToken);
-
         var user = await _userRepository.GetUserWithRolesAndPermissionsAsync(storedToken.UserId, cancellationToken)
             ?? throw new NotFoundException("User", storedToken.UserId);
+
+        if (user.Status != UserStatus.Active)
+        {
+            throw new BadRequestException("Tài khoản đã bị khóa hoặc chưa kích hoạt.");
+        }
+
+        storedToken.IsUsed = true;
+        await _refreshTokenRepository.UpdateAsync(storedToken, cancellationToken);
 
         var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
         var permissions = (await _permissionRepository.GetPermissionsByUserIdAsync(user.Id, cancellationToken))
