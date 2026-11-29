@@ -10,4 +10,5 @@ public class PermissionDto
     public string? Description { get; set; }
     public string? Module { get; set; }
     public PermissionType Type { get; set; }
+    public Guid? MenuId { get; set; }
 }

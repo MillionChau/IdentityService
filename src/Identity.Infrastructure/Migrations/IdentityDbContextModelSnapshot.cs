@@ -102,6 +102,9 @@ namespace Identity.Infrastructure.Migrations
                     b.Property<string>("LastModifiedBy")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("MenuId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Module")
                         .HasColumnType("text");
 
@@ -117,6 +120,8 @@ namespace Identity.Infrastructure.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("MenuId");
 
                     b.ToTable("Permissions", (string)null);
                 });
@@ -430,6 +435,16 @@ namespace Identity.Infrastructure.Migrations
                     b.Navigation("Parent");
                 });
 
+            modelBuilder.Entity("Identity.Domain.Entities.Permission", b =>
+                {
+                    b.HasOne("Identity.Domain.Entities.Menu", "Menu")
+                        .WithMany("Actions")
+                        .HasForeignKey("MenuId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Menu");
+                });
+
             modelBuilder.Entity("Identity.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("Identity.Domain.Entities.User", "User")
@@ -503,6 +518,8 @@ namespace Identity.Infrastructure.Migrations
 
             modelBuilder.Entity("Identity.Domain.Entities.Menu", b =>
                 {
+                    b.Navigation("Actions");
+
                     b.Navigation("Children");
                 });
 

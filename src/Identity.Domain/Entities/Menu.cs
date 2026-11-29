@@ -15,4 +15,5 @@ public class Menu : AuditableEntity, IAggregateRoot
     public bool IsActive { get; set; } = true;
 
     public ICollection<Menu> Children { get; set; } = new List<Menu>();
+    public ICollection<Permission> Actions { get; set; } = new List<Permission>();
 }

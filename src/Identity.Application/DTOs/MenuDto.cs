@@ -10,5 +10,7 @@ public class MenuDto
     public Guid? ParentId { get; set; }
     public int Order { get; set; }
     public string? RequiredPermission { get; set; }
+    public bool IsActive { get; set; } = true;
     public List<MenuDto> Children { get; set; } = new();
+    public List<PermissionDto> Actions { get; set; } = new();
 }

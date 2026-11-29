@@ -35,19 +35,22 @@ public class OAuthLoginCommandHandler : IRequestHandler<OAuthLoginCommand, AuthR
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IPermissionRepository _permissionRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IRoleRepository? _roleRepository;
 
     public OAuthLoginCommandHandler(
         IOAuthService oauthService,
         IUserRepository userRepository,
         IJwtTokenService jwtTokenService,
         IPermissionRepository permissionRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IRoleRepository? roleRepository = null)
     {
         _oauthService = oauthService;
         _userRepository = userRepository;
         _jwtTokenService = jwtTokenService;
         _permissionRepository = permissionRepository;
         _unitOfWork = unitOfWork;
+        _roleRepository = roleRepository;
     }
 
     public async Task<AuthResponseDto> Handle(OAuthLoginCommand request, CancellationToken cancellationToken)
@@ -152,8 +155,35 @@ public class OAuthLoginCommandHandler : IRequestHandler<OAuthLoginCommand, AuthR
 
         user = await _userRepository.GetUserWithRolesAndPermissionsAsync(user.Id, cancellationToken) ?? user;
 
+        var defaultOAuthRole = provider == AuthProvider.Github ? "GithubDeveloper" : "Member";
+        var existingRoles = user.UserRoles?.Where(ur => ur.Role != null).Select(ur => ur.Role.Name).ToList() ?? new List<string>();
+
+        if (_roleRepository != null)
+        {
+            if (provider == AuthProvider.Github && !existingRoles.Any(r => string.Equals(r, "GithubDeveloper", StringComparison.OrdinalIgnoreCase)))
+            {
+                var ghRole = await _roleRepository.GetByNameAsync("GithubDeveloper", cancellationToken);
+                if (ghRole != null)
+                {
+                    await _roleRepository.AddUserRoleIfNotExistsAsync(user.Id, ghRole.Id, cancellationToken);
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    user = await _userRepository.GetUserWithRolesAndPermissionsAsync(user.Id, cancellationToken) ?? user;
+                }
+            }
+            else if (!existingRoles.Any())
+            {
+                var fallbackRole = await _roleRepository.GetByNameAsync(defaultOAuthRole, cancellationToken);
+                if (fallbackRole != null)
+                {
+                    await _roleRepository.AddUserRoleIfNotExistsAsync(user.Id, fallbackRole.Id, cancellationToken);
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    user = await _userRepository.GetUserWithRolesAndPermissionsAsync(user.Id, cancellationToken) ?? user;
+                }
+            }
+        }
+
         var roles = user.UserRoles?.Where(ur => ur.Role != null).Select(ur => ur.Role.Name).ToList() ?? new List<string>();
-        if (!roles.Any()) roles.Add("User");
+        if (!roles.Any()) roles.Add(defaultOAuthRole);
 
         var userPermissions = await _permissionRepository.GetPermissionsByUserIdAsync(user.Id, cancellationToken);
         var permissions = userPermissions != null
