@@ -17,13 +17,27 @@ builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 
 // CORS for DevRadar Web / Frontend
+var corsRaw = builder.Configuration["Cors:AllowedOrigins"];
+var corsOrigins = !string.IsNullOrWhiteSpace(corsRaw)
+    ? corsRaw.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    : builder.Configuration.GetSection("Cors:AllowedOrigins").GetChildren()
+        .Select(c => c.Value?.Trim())
+        .Where(v => !string.IsNullOrEmpty(v))
+        .Select(v => v!)
+        .ToArray();
+if (corsOrigins.Length == 0)
+{
+    corsOrigins = new[] { "http://localhost:3000", "http://localhost:5173" };
+}
+
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", policy =>
+    options.AddPolicy("Frontend", policy =>
     {
-        policy.AllowAnyOrigin()
+        policy.WithOrigins(corsOrigins)
               .AllowAnyHeader()
-              .AllowAnyMethod();
+              .AllowAnyMethod()
+              .AllowCredentials();
     });
 });
 
@@ -36,7 +50,7 @@ app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 // Configure HTTP Pipeline
-if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
     app.UseSwaggerUI(c =>
@@ -46,7 +60,7 @@ if (app.Environment.IsDevelopment() || app.Environment.IsProduction())
     });
 }
 
-app.UseCors("AllowAll");
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -62,7 +76,7 @@ using (var scope = app.Services.CreateScope())
     var passwordHasher = scope.ServiceProvider.GetRequiredService<Identity.Application.Common.Interfaces.IPasswordHasher>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
 
-    // Development: seed đủ user test. Production: Seed__TestUsers=false → chỉ Role/RBAC + admin (mật khẩu từ env).
+    // Development: seed đủ user test. Production: Seed__TestUsers=false -> chỉ Role/RBAC + admin (mật khẩu từ env).
     var seedOptions = new Identity.Infrastructure.Persistence.IdentitySeedOptions
     {
         SeedTestUsers = app.Configuration.GetValue("Seed:TestUsers", app.Environment.IsDevelopment()),

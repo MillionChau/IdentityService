@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using FluentValidation;
 using Identity.Application.Common.Exceptions;
 using Identity.Application.Common.Interfaces;
@@ -28,25 +30,49 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IRedisCacheService _redisCacheService;
 
     public ResetPasswordCommandHandler(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IRedisCacheService redisCacheService)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
+        _redisCacheService = redisCacheService;
     }
 
     public async Task<bool> Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLower(), cancellationToken)
-            ?? throw new NotFoundException("User", request.Email);
+        var email = request.Email.Trim().ToLowerInvariant();
+        var cacheKey = $"pwd_reset:{email}";
+
+        var storedHash = await _redisCacheService.GetAsync<string>(cacheKey, cancellationToken);
+        if (string.IsNullOrWhiteSpace(storedHash))
+        {
+            throw new BadRequestException("Mã xác thực khôi phục mật khẩu không hợp lệ hoặc đã hết hạn.");
+        }
+
+        var providedHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Token.Trim())));
+        var storedBytes = Encoding.UTF8.GetBytes(storedHash);
+        var providedBytes = Encoding.UTF8.GetBytes(providedHash);
+
+        if (storedBytes.Length != providedBytes.Length ||
+            !CryptographicOperations.FixedTimeEquals(storedBytes, providedBytes))
+        {
+            throw new BadRequestException("Mã xác thực khôi phục mật khẩu không hợp lệ hoặc đã hết hạn.");
+        }
+
+        var user = await _userRepository.GetByEmailAsync(email, cancellationToken)
+            ?? throw new NotFoundException("User", email);
 
         user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
         await _userRepository.UpdateAsync(user, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await _redisCacheService.RemoveAsync(cacheKey, cancellationToken);
 
         return true;
     }
