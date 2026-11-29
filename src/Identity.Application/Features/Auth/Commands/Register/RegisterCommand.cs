@@ -45,17 +45,20 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AuthRespo
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IRoleRepository? _roleRepository;
 
     public RegisterCommandHandler(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
         IJwtTokenService jwtTokenService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IRoleRepository? roleRepository = null)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _jwtTokenService = jwtTokenService;
         _unitOfWork = unitOfWork;
+        _roleRepository = roleRepository;
     }
 
     public async Task<AuthResponseDto> Handle(RegisterCommand request, CancellationToken cancellationToken)
@@ -92,9 +95,18 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AuthRespo
         };
 
         await _userRepository.AddAsync(user, cancellationToken);
+
+        var memberRole = _roleRepository != null
+            ? await _roleRepository.GetByNameAsync("Member", cancellationToken)
+            : null;
+        if (memberRole != null && _roleRepository != null)
+        {
+            await _roleRepository.AddUserRoleIfNotExistsAsync(user.Id, memberRole.Id, cancellationToken);
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var roles = new List<string> { "User" };
+        var roles = new List<string> { "Member" };
         var permissions = new List<string>();
 
         return await _jwtTokenService.GenerateTokensAsync(user, roles, permissions, cancellationToken);

@@ -61,7 +61,16 @@ using (var scope = app.Services.CreateScope())
 
     var passwordHasher = scope.ServiceProvider.GetRequiredService<Identity.Application.Common.Interfaces.IPasswordHasher>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    Identity.Infrastructure.Persistence.IdentityDataSeeder.SeedAsync(db, passwordHasher, logger).GetAwaiter().GetResult();
+
+    // Development: seed đủ user test. Production: Seed__TestUsers=false → chỉ Role/RBAC + admin (mật khẩu từ env).
+    var seedOptions = new Identity.Infrastructure.Persistence.IdentitySeedOptions
+    {
+        SeedTestUsers = app.Configuration.GetValue("Seed:TestUsers", app.Environment.IsDevelopment()),
+        AdminUserName = app.Configuration["Seed:AdminUserName"] ?? "admin",
+        AdminEmail = app.Configuration["Seed:AdminEmail"] ?? "admin@devradar.io",
+        AdminPassword = app.Configuration["Seed:AdminPassword"]
+    };
+    Identity.Infrastructure.Persistence.IdentityDataSeeder.SeedAsync(db, passwordHasher, logger, seedOptions).GetAwaiter().GetResult();
 }
 
 app.Run();

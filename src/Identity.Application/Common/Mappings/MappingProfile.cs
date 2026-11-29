@@ -13,9 +13,13 @@ public class MappingProfile : Profile
             .ForMember(d => d.Permissions, opt => opt.MapFrom(s => s.UserRoles.SelectMany(ur => ur.Role.RolePermissions.Select(rp => rp.Permission.Code)).Distinct()));
 
         CreateMap<Menu, MenuDto>()
-            .ForMember(d => d.Children, opt => opt.MapFrom(s => s.Children));
+            .ForMember(d => d.Children, opt => opt.MapFrom(s => s.Children.OrderBy(c => c.Order)))
+            .ForMember(d => d.Actions, opt => opt.MapFrom(s => s.Actions.OrderBy(a => a.Code)));
 
         CreateMap<Permission, PermissionDto>();
+        CreateMap<Role, RoleDto>()
+            .ForMember(d => d.UsersCount, opt => opt.MapFrom(s => s.UserRoles.Count))
+            .ForMember(d => d.PermissionsCount, opt => opt.MapFrom(s => s.RolePermissions.Count));
 
         CreateMap<UserPrivacySetting, UserPrivacySettingDto>();
 

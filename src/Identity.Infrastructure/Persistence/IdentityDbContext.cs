@@ -60,6 +60,10 @@ public class IdentityDbContext : DbContext
             b.HasIndex(p => p.Code).IsUnique();
             b.Property(p => p.Code).HasMaxLength(100).IsRequired();
             b.Property(p => p.Name).HasMaxLength(200).IsRequired();
+            b.HasOne(p => p.Menu)
+                .WithMany(m => m.Actions)
+                .HasForeignKey(p => p.MenuId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<RolePermission>(b =>

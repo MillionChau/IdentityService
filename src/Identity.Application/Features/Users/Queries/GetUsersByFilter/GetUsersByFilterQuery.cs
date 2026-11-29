@@ -9,6 +9,7 @@ public record GetUsersByFilterQuery : IRequest<IReadOnlyList<UserDto>>
 {
     public string? SearchTerm { get; init; }
     public Domain.Enums.UserStatus? Status { get; init; }
+    public string? Role { get; init; }
 }
 
 public class GetUsersByFilterQueryHandler : IRequestHandler<GetUsersByFilterQuery, IReadOnlyList<UserDto>>
@@ -24,7 +25,7 @@ public class GetUsersByFilterQueryHandler : IRequestHandler<GetUsersByFilterQuer
 
     public async Task<IReadOnlyList<UserDto>> Handle(GetUsersByFilterQuery request, CancellationToken cancellationToken)
     {
-        var users = await _userRepository.GetAllAsync(cancellationToken);
+        var users = await _userRepository.GetAllWithRolesAsync(cancellationToken);
 
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
@@ -35,6 +36,12 @@ public class GetUsersByFilterQueryHandler : IRequestHandler<GetUsersByFilterQuer
         if (request.Status.HasValue)
         {
             users = users.Where(u => u.Status == request.Status.Value).ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Role))
+        {
+            var roleFilter = request.Role.Trim().ToLower();
+            users = users.Where(u => u.UserRoles.Any(ur => ur.Role != null && ur.Role.Name.ToLower() == roleFilter)).ToList();
         }
 
         return _mapper.Map<IReadOnlyList<UserDto>>(users);
